@@ -12,13 +12,22 @@ from channels_cheeks import signal_extraction_main_cheeks
 from metrics import calculate_metrics, write_to_csv, bland_altman_plot
 
 # Fourier Transform to get the most relevant frequencies of the signal
-def ffourier_transform(signal, fps=60):
-  # Applies Fourier Transform to the signal
-  fourier = scipy.fft.fft(signal)
-  # Gets indexes of the signal and converts them into timestamps for each value of FFT
-  freq_array = scipy.fft.fftfreq(len(signal), 1.0/fps)
+def ffourier_transform(signal, fps=60, n_fft=None):
 
-  return fourier, freq_array
+   length = len(signal)
+   # Comprimento final após zero-padding (nunca menor que o sinal original)
+   if n_fft is None or n_fft < length:
+      eff_n_fft = length
+   else:
+      eff_n_fft = int(n_fft)
+
+   # FFT sem janela de Hann (apenas sinal original + zeros até eff_n_fft)
+   fourier = scipy.fft.fft(signal, n=eff_n_fft)
+
+   # freq_array alinhado exatamente com os eff_n_fft pontos de fourier
+   freq_array = scipy.fft.fftfreq(eff_n_fft, d=1.0 / fps)
+
+   return fourier, freq_array
 
 def detect_peaks(signal, time_array):
    indexes, _ = scipy.signal.find_peaks(signal, prominence=0.1)
@@ -31,30 +40,11 @@ def filter_plausible_peaks(peaks, min_delta, max_delta):
    return delta_t
 
 # Returns value of heart rate for a computed Fourier transform
-def get_hr_bpm(signal, fps=60):
-    fourier, freq_array = ffourier_transform(signal, fps)
+def get_hr_bpm(signal, fps=60, n_fft=None):
+    fourier, freq_array = ffourier_transform(signal, fps, n_fft=n_fft)
     idx = np.abs(fourier).argmax()
     hr = freq_array[idx]*60
     return hr
-
-# def extract_hr(raw_signal, fc, N=3, fps=30):
-#     """
-#         KEY INPUTS:
-#         - Raw signal
-#         - Band pass filter: cut-off frequency (fc=[fc_lower, fc_upper]), order (N), fps (get from video)
-
-#         OUTPUT:
-#         - Heart Rate value
-
-#         Inputs for testing:
-#         - Ground Truth
-#     """
-
-#     detrended_signal = smoothness_priors_detrend(raw_signal, lmbda=(fps/(2 * np.pi * 0.1))**2)
-#     filtered = band_pass_butter_filtering(detrended_signal, fps, fc, N)
-#     heart_rate = get_hr_bpm(filtered, fps)
-
-#     return heart_rate
 
 def sliding_window(signal, fps=60, window_size_seconds=10, step_size_seconds=1):
    window_size_frames = window_size_seconds*fps
@@ -80,7 +70,7 @@ def extract_hr_signal(signal, fps=60, mode="fft", window_time_seconds=10):
    if mode == "fft":
       windows, time = sliding_window(signal, fps, window_size_seconds=window_time_seconds)
       for window in windows:
-         hr.append(get_hr_bpm(window, fps))
+         hr.append(get_hr_bpm(window, fps, n_fft=2000))
 
    if mode == "peak_detection":
       windows, time = sliding_window(signal, fps, window_size_seconds=window_time_seconds)
@@ -198,8 +188,8 @@ def main():
     # 3.2 HR signal extraction - FFT to sliding window
     #--------------------------------------------------
 
-    time, hr_forehead = extract_hr_signal(filtered_signal_forehead, fps=fps, mode="peak_detection", window_time_seconds=20)
-    time_c, hr_cheeks = extract_hr_signal(filtered_signal_cheeks, fps=fps, mode="peak_detection", window_time_seconds=20)
+    time, hr_forehead = extract_hr_signal(filtered_signal_forehead, fps=fps, mode="fft", window_time_seconds=10)
+    time_c, hr_cheeks = extract_hr_signal(filtered_signal_cheeks, fps=fps, mode="fft", window_time_seconds=10)
 
     hr_forehead = median_filter(hr_forehead, 7)
     hr_cheeks = median_filter(hr_cheeks, 7)
