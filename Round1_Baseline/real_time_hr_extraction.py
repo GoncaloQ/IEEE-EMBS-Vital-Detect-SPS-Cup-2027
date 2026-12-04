@@ -7,8 +7,7 @@ import scipy.fft
 import scipy.signal
 
 from filters import band_pass_butter_filtering, median_filter, smoothness_priors_detrend
-from real_time_cheek_channel import signal_extraction_main_cheeks
-
+from real_time_channels_cheeks import signal_extraction_main_cheeks
 
 
 #signal Processing Functions from the pre-recorded video pipeline

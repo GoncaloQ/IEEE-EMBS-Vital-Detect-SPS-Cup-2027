@@ -145,7 +145,7 @@ def extract_upper_cheeks_rgb(
         pixel_count = cv2.countNonZero(roi_mask)
         #in case the cheek is occluded
         if pixel_count < min_pixels:
-            return 0.0, 0, None, None
+            return None, None
 
         #calculate mean within the chosen channel ROI
         channel_roi = frame[y : y + h, x : x + w, channel_idx]
