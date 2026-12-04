@@ -12,8 +12,9 @@ from channels_cheeks import signal_extraction_main_cheeks
 from metrics import calculate_metrics, write_to_csv, bland_altman_plot
 
 # Fourier Transform to get the most relevant frequencies of the signal
-def ffourier_transform(signal, fps=60, n_fft=None):
+def ffourier_transform(signal, fps=60):
 
+   n_fft = 120*fps
    length = len(signal)
    # Comprimento final após zero-padding (nunca menor que o sinal original)
    if n_fft is None or n_fft < length:
@@ -40,8 +41,8 @@ def filter_plausible_peaks(peaks, min_delta, max_delta):
    return delta_t
 
 # Returns value of heart rate for a computed Fourier transform
-def get_hr_bpm(signal, fps=60, n_fft=None):
-    fourier, freq_array = ffourier_transform(signal, fps, n_fft=n_fft)
+def get_hr_bpm(signal, fps=60):
+    fourier, freq_array = ffourier_transform(signal, fps)
     idx = np.abs(fourier).argmax()
     hr = freq_array[idx]*60
     return hr
@@ -70,7 +71,7 @@ def extract_hr_signal(signal, fps=60, mode="fft", window_time_seconds=10):
    if mode == "fft":
       windows, time = sliding_window(signal, fps, window_size_seconds=window_time_seconds)
       for window in windows:
-         hr.append(get_hr_bpm(window, fps, n_fft=2000))
+         hr.append(get_hr_bpm(window, fps))
 
    if mode == "peak_detection":
       windows, time = sliding_window(signal, fps, window_size_seconds=window_time_seconds)
@@ -131,7 +132,7 @@ def main():
     detrended_signal_cheeks = smoothness_priors_detrend(green_cheeks, lmbda)
 
     # Band-pass filter definition
-    fc = [1, 2.0]
+    fc = [1.0, 2.0]
     N = 3
     filtered_signal_forehead = band_pass_butter_filtering(detrended_signal_forehead, fps, fc, N)
     filtered_signal_cheeks = band_pass_butter_filtering(detrended_signal_cheeks, fps, fc, N)
