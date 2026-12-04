@@ -13,12 +13,22 @@ from metrics import calculate_metrics, write_to_csv, bland_altman_plot
 
 # Fourier Transform to get the most relevant frequencies of the signal
 def ffourier_transform(signal, fps=60):
-  # Applies Fourier Transform to the signal
-  fourier = scipy.fft.fft(signal)
-  # Gets indexes of the signal and converts them into timestamps for each value of FFT
-  freq_array = scipy.fft.fftfreq(len(signal), 1.0/fps)
 
-  return fourier, freq_array
+   n_fft = 120*fps
+   length = len(signal)
+   # Comprimento final após zero-padding (nunca menor que o sinal original)
+   if n_fft is None or n_fft < length:
+      eff_n_fft = length
+   else:
+      eff_n_fft = int(n_fft)
+
+   # FFT sem janela de Hann (apenas sinal original + zeros até eff_n_fft)
+   fourier = scipy.fft.fft(signal, n=eff_n_fft)
+
+   # freq_array alinhado exatamente com os eff_n_fft pontos de fourier
+   freq_array = scipy.fft.fftfreq(eff_n_fft, d=1.0 / fps)
+
+   return fourier, freq_array
 
 def detect_peaks(signal, time_array):
    indexes, _ = scipy.signal.find_peaks(signal, prominence=0.1)
@@ -36,25 +46,6 @@ def get_hr_bpm(signal, fps=60):
     idx = np.abs(fourier).argmax()
     hr = freq_array[idx]*60
     return hr
-
-# def extract_hr(raw_signal, fc, N=3, fps=30):
-#     """
-#         KEY INPUTS:
-#         - Raw signal
-#         - Band pass filter: cut-off frequency (fc=[fc_lower, fc_upper]), order (N), fps (get from video)
-
-#         OUTPUT:
-#         - Heart Rate value
-
-#         Inputs for testing:
-#         - Ground Truth
-#     """
-
-#     detrended_signal = smoothness_priors_detrend(raw_signal, lmbda=(fps/(2 * np.pi * 0.1))**2)
-#     filtered = band_pass_butter_filtering(detrended_signal, fps, fc, N)
-#     heart_rate = get_hr_bpm(filtered, fps)
-
-#     return heart_rate
 
 def sliding_window(signal, fps=60, window_size_seconds=10, step_size_seconds=1):
    window_size_frames = window_size_seconds*fps
@@ -141,7 +132,7 @@ def main():
     detrended_signal_cheeks = smoothness_priors_detrend(green_cheeks, lmbda)
 
     # Band-pass filter definition
-    fc = [1, 2.0]
+    fc = [1.0, 2.0]
     N = 3
     filtered_signal_forehead = band_pass_butter_filtering(detrended_signal_forehead, fps, fc, N)
     filtered_signal_cheeks = band_pass_butter_filtering(detrended_signal_cheeks, fps, fc, N)
@@ -198,8 +189,8 @@ def main():
     # 3.2 HR signal extraction - FFT to sliding window
     #--------------------------------------------------
 
-    time, hr_forehead = extract_hr_signal(filtered_signal_forehead, fps=fps, mode="peak_detection", window_time_seconds=20)
-    time_c, hr_cheeks = extract_hr_signal(filtered_signal_cheeks, fps=fps, mode="peak_detection", window_time_seconds=20)
+    time, hr_forehead = extract_hr_signal(filtered_signal_forehead, fps=fps, mode="fft", window_time_seconds=10)
+    time_c, hr_cheeks = extract_hr_signal(filtered_signal_cheeks, fps=fps, mode="fft", window_time_seconds=10)
 
     hr_forehead = median_filter(hr_forehead, 7)
     hr_cheeks = median_filter(hr_cheeks, 7)
