@@ -5,7 +5,7 @@ function generate_partial_occl_video(inputVideoPath, outputVideoPath)
 
     %initialize video Reader and writer
     videoReader = VideoReader(inputVideoPath);
-    videoWriter = VideoWriter(outputVideoPath, 'MPEG-4');
+    videoWriter = VideoWriter(outputVideoPath, 'Uncompressed AVI');
     videoWriter.FrameRate = videoReader.FrameRate;
     open(videoWriter);
     

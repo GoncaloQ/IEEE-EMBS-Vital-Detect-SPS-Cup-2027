@@ -28,7 +28,7 @@ function generate_low_resolution_video(inputVideoPath, outputVideoPath, targetRe
             error('Invalid target resolution. Choose either ''VGA'' or ''QVGA''.');
     end
 
-    outputWriter = VideoWriter(outputVideoPath, 'MPEG-4');
+    outputWriter = VideoWriter(outputVideoPath, 'Uncompressed AVI');
     outputWriter.FrameRate = inputReader.FrameRate;
     open(outputWriter);
 
