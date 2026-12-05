@@ -113,6 +113,7 @@ def main():
     plt.title("Green Cheeks")
     plt.xlabel("Time (s)")
     plt.ylabel("Channel intensity")
+    plt.grid(True)
     plt.savefig(results_dir / "raw_cheeks.png")
     plt.close()
 
@@ -122,6 +123,7 @@ def main():
     plt.title("Green Forehead")
     plt.xlabel("Time (s)")
     plt.ylabel("Channel intensity")
+    plt.grid(True)
     plt.savefig(results_dir / "raw_forehead.png")
     plt.close()
 
@@ -161,32 +163,32 @@ def main():
     #------------------------------
     # 3.1 Dominant HR - Simple FFT
     #------------------------------
-    fourier_forehead, freq_array_forehead = ffourier_transform(filtered_signal_forehead, fps)
-    fourier_cheeks, freq_array_cheeks = ffourier_transform(filtered_signal_cheeks, fps)
+   #  fourier_forehead, freq_array_forehead = ffourier_transform(filtered_signal_forehead, fps)
+   #  fourier_cheeks, freq_array_cheeks = ffourier_transform(filtered_signal_cheeks, fps)
 
-    plt.figure(figsize=(10,5))
-    plt.plot(freq_array_forehead, np.abs(fourier_forehead), linestyle='-', marker='o', color="green")
-    plt.title("Fourier Transform Green Channel Forehead")
-    plt.xlabel("Frequency (Hz)")
-    plt.ylabel("Magnitude")
-    plt.grid(True)
-    plt.savefig(results_dir / "forehead_fft.png")
-    plt.close()
+   #  plt.figure(figsize=(10,5))
+   #  plt.plot(freq_array_forehead, np.abs(fourier_forehead), linestyle='-', marker='o', color="green")
+   #  plt.title("Fourier Transform Green Channel Forehead")
+   #  plt.xlabel("Frequency (Hz)")
+   #  plt.ylabel("Magnitude")
+   #  plt.grid(True)
+   #  plt.savefig(results_dir / "forehead_fft.png")
+   #  plt.close()
 
-    plt.figure(figsize=(10,5))
-    plt.plot(freq_array_cheeks, np.abs(fourier_cheeks), linestyle='-', marker='o', color="green")
-    plt.title("Fourier Transform Green Channel Cheeks")
-    plt.xlabel("Frequency (Hz)")
-    plt.ylabel("Magnitude")
-    plt.grid(True)
-    plt.savefig(results_dir / "cheeks_fft.png")
-    plt.close()
+   #  plt.figure(figsize=(10,5))
+   #  plt.plot(freq_array_cheeks, np.abs(fourier_cheeks), linestyle='-', marker='o', color="green")
+   #  plt.title("Fourier Transform Green Channel Cheeks")
+   #  plt.xlabel("Frequency (Hz)")
+   #  plt.ylabel("Magnitude")
+   #  plt.grid(True)
+   #  plt.savefig(results_dir / "cheeks_fft.png")
+   #  plt.close()
 
-    # heart rate
-    hr_f = get_hr_bpm(filtered_signal_forehead, fps=fps)
-    print(f"Heart Rate (forehead): {hr_f:.2f} BPM")
-    hr_c = get_hr_bpm(filtered_signal_cheeks, fps=fps)
-    print(f"Heart Rate (cheeks): {hr_c:.2f} BPM")
+   #  # heart rate
+   #  hr_f = get_hr_bpm(filtered_signal_forehead, fps=fps)
+   #  print(f"Heart Rate (forehead): {hr_f:.2f} BPM")
+   #  hr_c = get_hr_bpm(filtered_signal_cheeks, fps=fps)
+   #  print(f"Heart Rate (cheeks): {hr_c:.2f} BPM")
 
     #--------------------------------------------------
     # 3.2 HR signal extraction - FFT to sliding window
@@ -200,6 +202,17 @@ def main():
 
     cut_sec = 5.0
     time = (np.asarray(time, dtype=float) + cut_sec)
+
+    # Export processed HR signals to CSV
+    cheeks_df = pd.DataFrame({
+        "hr_cheeks_bpm": hr_cheeks,
+    })
+    forehead_df = pd.DataFrame({
+        "hr_forehead_bpm": hr_forehead,
+    })
+
+    cheeks_df.to_csv(results_dir / "processed_signal.csv", index=False)
+    forehead_df.to_csv(results_dir / "processed_signal_forehead.csv", index=False)
 
     plt.figure(figsize=(10,5))
     plt.plot(time, hr_forehead, linestyle='-', color="green")
@@ -233,6 +246,12 @@ def main():
     plt.savefig(results_dir / "gt.png")
     plt.close()
 
+    # Export reference (ground truth) signal to CSV
+    reference_df = pd.DataFrame({
+        "hr_gt_bpm": hr_gt,
+    })
+    reference_df.to_csv(results_dir / "reference_signal.csv", index=False)
+
     # Interpolate high-res values onto the low-res timestamps
     time = [i * 1000 for i in time]
     time = np.asarray(time, dtype=float)
@@ -247,10 +266,11 @@ def main():
     plt.plot(time, gt)
     plt.plot(time, hr_forehead)
     plt.plot(time, hr_cheeks)
-    plt.legend(["ground truth", "gt aligned", "forehead", "cheeks"])
+    plt.legend(["Ground Truth (GT)", "GT aligned", "Forehead", "Cheeks"])
     plt.title("GT and Estimation signal comparison")
     plt.xlabel("Time (ms)")
     plt.ylabel("Frequency (BPM)")
+    plt.grid(True)
     plt.savefig("Results/gt_aligned.png")
     plt.ylim([50,120])
     plt.savefig("Results/gt_aligned_scale.png")
@@ -295,7 +315,7 @@ def main():
     plt.figure()
     bland_altman_plot(hr_cheeks, gt)
     plt.ylabel("Difference")
-    plt.xlabel("Average")
+    plt.xlabel("Average HR (bpm)")
     plt.ylim([-6,3])
     plt.title("Bland Altman Plot - Cheeks")
     plt.savefig(results_dir / "bland_altman_cheeks")
