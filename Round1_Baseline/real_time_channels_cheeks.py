@@ -22,7 +22,7 @@ def extract_upper_cheeks_rgb(
     camera_index: int = 0,
     model_path: str = "face_landmarker.task",
     target_channel: str = "g",
-    buffer_seconds: int = 15,
+    buffer_seconds: int = 10,
     show_preview: bool = True,
     frame_callback=None,
 ):
