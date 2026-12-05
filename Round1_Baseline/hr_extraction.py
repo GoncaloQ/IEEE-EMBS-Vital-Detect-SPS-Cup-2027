@@ -86,7 +86,7 @@ def extract_hr_signal(signal, fps=60, mode="fft", window_time_seconds=10):
    return time, hr
 
 # -------------------------------------- TEST --------------------------------------
-# Test single video - outputs raw signal, filtered signal, FFT result and estimated HR signal
+# Test single video (target_video) - outputs raw signal, filtered signal, FFT result and estimated HR signal
 # Computes evaluation metrics for that video
 
 def main():
@@ -100,15 +100,18 @@ def main():
     #---------------------------------
     green_forehead, fps = signal_extraction_main_forehead(target_video, 'g')
     green_cheeks, fps = signal_extraction_main_cheeks(target_video, 'g')
+    
+    green_forehead = green_forehead[fps*5::]
+    green_cheeks = green_cheeks[fps*5::]
 
-    time_video = [i/fps for i in range(len(green_forehead))]
+    time_video = [fps*5 + (i/fps) for i in range(len(green_forehead))]
     print(f"fps: {fps}")
 
     # Cheeks - raw signal
     plt.figure(figsize=(15,5))
     plt.plot(time_video, green_cheeks, linestyle='-', marker='o', color="green")
     plt.title("Green Cheeks")
-    plt.xlabel("Time (ms)")
+    plt.xlabel("Time (s)")
     plt.ylabel("Channel intensity")
     plt.savefig(results_dir / "raw_cheeks.png")
     plt.close()
@@ -117,7 +120,7 @@ def main():
     plt.figure(figsize=(15,5))
     plt.plot(time_video, green_forehead, linestyle='-', marker='o', color="green")
     plt.title("Green Forehead")
-    plt.xlabel("Time (ms)")
+    plt.xlabel("Time (s)")
     plt.ylabel("Channel intensity")
     plt.savefig(results_dir / "raw_forehead.png")
     plt.close()
@@ -132,8 +135,8 @@ def main():
     detrended_signal_cheeks = smoothness_priors_detrend(green_cheeks, lmbda)
 
     # Band-pass filter definition
-    fc = [1.0, 2.0]
-    N = 3
+    fc = [0.85, 3.0]
+    N = 6
     filtered_signal_forehead = band_pass_butter_filtering(detrended_signal_forehead, fps, fc, N)
     filtered_signal_cheeks = band_pass_butter_filtering(detrended_signal_cheeks, fps, fc, N)
 
@@ -195,6 +198,9 @@ def main():
     hr_forehead = median_filter(hr_forehead, 7)
     hr_cheeks = median_filter(hr_cheeks, 7)
 
+    cut_sec = 5.0
+    time = (np.asarray(time, dtype=float) + cut_sec)
+
     plt.figure(figsize=(10,5))
     plt.plot(time, hr_forehead, linestyle='-', color="green")
     plt.title("HR signal - Forehead")
@@ -206,7 +212,7 @@ def main():
 
 
     plt.figure(figsize=(10,5))
-    plt.plot(time_c, hr_cheeks, linestyle='-', color="green")
+    plt.plot(time, hr_cheeks, linestyle='-', color="green")
     plt.title("HR signal - Cheeks")
     plt.xlabel("Time (s)")
     plt.ylabel("Frequency (BPM)")
