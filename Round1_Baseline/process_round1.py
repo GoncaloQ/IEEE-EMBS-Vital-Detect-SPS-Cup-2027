@@ -91,7 +91,7 @@ def extract_hr_signal(signal, fps=60, mode="fft", window_time_seconds=10):
 
 def main():
 
-    target_video = 'target_video.avi'
+    target_video = 'target_video.mp4'
     results_dir = Path("Results")
     results_dir.mkdir(parents=True, exist_ok=True)
 
@@ -104,7 +104,7 @@ def main():
     green_forehead = green_forehead[fps*5::]
     green_cheeks = green_cheeks[fps*5::]
 
-    time_video = [fps*5 + (i/fps) for i in range(len(green_forehead))]
+    time_video = [(5 + i/fps) for i in range(len(green_forehead))]
     print(f"fps: {fps}")
 
     # Cheeks - raw signal
@@ -259,7 +259,7 @@ def main():
     hr_gt = np.asarray(hr_gt, dtype=float)
     gt = np.interp(time, time_gt_ms, hr_gt)
 
-    print(f"Average HR (GT): {np.mean(gt):.2f} BPM")
+    # print(f"Average HR (GT): {np.mean(gt):.2f} BPM")
 
     plt.figure()
     plt.plot(time_gt_ms, hr_gt)
