@@ -6,9 +6,8 @@ Vital Detect is the IEEE EMBS UP Student Branch team's research project for the
 IEEE SPS Cup 2027 — FaceVitals. It investigates non-invasive vital-sign estimation
 from facial RGB video using remote photoplethysmography (rPPG).
 
-Current work includes offline heart-rate (HR) processing, a webcam prototype,
-a real-recording baseline and experimental robustness tools. SpO₂ and blood-pressure
-estimation are future work; clinical validation is not established.
+Current work includes offline heart-rate (HR) processing, a webcam prototype, a baseline
+recording and robustness experiments. SpO₂/blood pressure are future work; clinical validation is not established.
 
 ## Competition Roadmap
 
@@ -44,8 +43,8 @@ flowchart LR
     A -.-> X["Experimental: EVM or adverse-condition transforms"]
 ```
 
-The offline script selects FFT; Peak Detection is also implemented. Webcam tracking
-is asynchronous. EVM and adverse-condition transforms remain separate experiments.
+The offline script selects FFT; Peak Detection is also available. Webcam tracking is asynchronous;
+EVM and adverse-condition transforms remain separate experiments.
 
 ## Repository Structure
 
@@ -96,10 +95,9 @@ IEEE-EMBS-Vital-Detect-SPS-Cup-2027/
     └── test_video_policy.py
 ```
 
-`process_round1.py` orchestrates offline ROIs (`channels_*.py`), filters and metrics.
-`utils.py` acquires the model; `real_time_*.py` handle webcam extraction and HR.
-`dataset.py`, `video.py`, `evaluate.py` and `reporting.py` form the blocked Dataset 2
-evaluation path. Other experiment modules are described below; `notes.txt` records TODOs.
+`process_round1.py` orchestrates ROIs (`channels_*.py`), filters and metrics; `utils.py`
+acquires the model. `real_time_*.py` handle webcam extraction/HR; `dataset.py`, `video.py`,
+`evaluate.py` and `reporting.py` provide Dataset 2 evaluation. `notes.txt` records TODOs.
 
 ## Installation and Requirements
 
@@ -110,27 +108,25 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e '.[test]'
-python -m pip install pandas openpyxl
 python -c "from Round1_Baseline.utils import download_model_if_missing; download_model_if_missing('Round1_Baseline/face_landmarker.task')"
 ```
 
-On PowerShell, activate with `.venv\Scripts\Activate.ps1`; **pandas/openpyxl are undeclared and unpinned**.
+On PowerShell, activate with `.venv\Scripts\Activate.ps1`. The install includes pandas/openpyxl.
 
 | Python dependency | Declared constraint |
 | --- | --- |
 | NumPy / SciPy | `>=1.26,<2.0` / `==1.14.1` |
 | opencv-contrib-python | `>=4.10,<4.12` |
 | MediaPipe / Matplotlib | `==0.10.21` / `>=3.8,<3.11` |
+| pandas / openpyxl | `>=2.2,<3` / `>=3.1,<4` |
 | pytest / Ruff, via the test extra | `>=8.3,<9` / `>=0.11,<0.12` |
 
-The model command downloads the version-1 float16 model if absent, to the direct
-scripts' expected working directory. Pre-provision it for offline use. Use one OpenCV
-distribution, and retain `pip freeze`, the Git revision and experimental parameters.
+The command downloads the version-1 float16 model if absent; pre-provision it offline.
+Use one OpenCV distribution and retain `pip freeze`, Git revision and parameters.
 
 Also required: Git LFS for the MAT file; FFmpeg **and FFprobe** on `PATH` for Python
-transformations; webcam/display permissions for live preview; MATLAB with Image
-Processing Toolbox for resizing and Computer Vision Toolbox for occlusion.
-A Jupyter-compatible environment is optional for the notebook.
+transformations; webcam/display permissions for preview; MATLAB with Image Processing
+Toolbox for resizing and Computer Vision Toolbox for occlusion; Jupyter for the notebook.
 
 ## Dataset
 
@@ -138,22 +134,32 @@ A Jupyter-compatible environment is optional for the notebook.
 **eight videos**. Keep matching files together, for example
 `/path/to/DATASET_1/11-gt/vid.avi` and `/path/to/DATASET_1/11-gt/gtdump.xmp`.
 
-Dataset 1 `gtdump.xmp` is headerless, comma-separated text: **timestamp in
-milliseconds, sensor HR in BPM, SpO₂ in percent, contact PPG**. Sensor values are
-ground truth, not inputs to the RGB estimator.
+Dataset 1 `gtdump.xmp` is headerless CSV: **timestamp (ms), HR (BPM), SpO₂ (%), contact PPG**.
+These are reference measurements, not inputs to the RGB estimator.
 
-Dataset 2 has 42 shared videos: `subject<number>/vid.avi` and `ground_truth.txt`,
-with three rows: PPG, sensor HR and time in **seconds**. `dataset.py` targets that
-format; automated evaluation of Dataset 1's eight videos is not implemented.
+Dataset 2 has 42 shared videos: `subject<number>/vid.avi` and `ground_truth.txt`
+(three rows: PPG, sensor HR, time in **seconds**). `dataset.py` targets this format;
+automated evaluation of Dataset 1's eight videos is not implemented.
 
-Keep raw videos outside Git; follow the provider's terms, check facial-image
-redistribution restrictions and cite the dataset paper below.
+Keep raw videos outside Git; use the official research download, cite the dataset
+paper and check the provider's terms before redistributing facial recordings.
+
+For **Dataset 2 only**, run from the repository root with a new output directory:
+
+```bash
+python -m Round1_Baseline.evaluate --data-dir /path/to/DATASET_2 --output-dir outputs/dataset2 --model-path Round1_Baseline/face_landmarker.task
+```
+
+Defaults use `process_round1.extract_hr`: green cheeks, 0.1-Hz detrending, 1–2 Hz/order-3
+bandpass, one HR per recording plus 15-second windows/5-second stride. Timestamp resampling
+and interval-mean reference HR differ from the demo/MAT; there is no initial discard or
+median filter. Outputs: per-video/window/failure CSVs, configuration/metrics JSON, three plots
+and a report. See the [evaluation protocol](docs/evaluation_protocol.md) and its caveats below.
 
 ## Offline Heart Rate Estimation
 
-Place matching `target_video.mp4`, `gtdump.xmp` and `face_landmarker.task` in
-`Round1_Baseline/`. If converting `vid.avi` to MP4, verify RGB values, frame counts
-and timing. Always use ground truth from the same recording.
+Place matching `target_video.mp4`, `gtdump.xmp` and `face_landmarker.task` in `Round1_Baseline/`.
+If converting `vid.avi` to MP4, verify RGB values, frame counts and timing against the source.
 
 From the repository root, with the environment activated:
 
@@ -162,22 +168,21 @@ cd Round1_Baseline
 python process_round1.py
 ```
 
-Run from this directory: imports and paths are relative. There is no configuration
-CLI; the script processes both ROIs and does not regenerate the archived MAT.
+Paths are relative to this directory. The script processes both ROIs; it has no configuration CLI or MAT export.
 
-| Parameter | Current offline script | Archived MAT baseline |
+| Parameter | Current offline script | Current MAT baseline |
 | --- | --- | --- |
 | ROI / channel | Forehead and bilateral cheeks / green | Same, with separate results |
-| Initial removal | First `5 × fps` samples | None; full recording retained |
+| Initial removal | First `5 × fps` signal samples | 140 samples; all video frames retained |
 | Detrending | `lambda = (fps / (2*pi*0.2))**2` | Same formula |
-| Butterworth band / order | 0.85–3 Hz / 6; `sosfiltfilt` | 1–2 Hz / 3 |
-| Selected estimator | FFT | Peak Detection |
+| Butterworth band / order | 0.85–3 Hz / 6; `sosfiltfilt` | Same |
+| Selected estimator | FFT | FFT |
 | Window / step | 10 s / 1 s | 10 s / 1 s |
-| Median kernel | 7, with zero padding | 9, with zero padding |
+| Median kernel | 7, with zero padding | Same |
 
-FFT uses at least `120 × fps` points without a Hann window; Peak Detection uses
-prominence 0.1 and intervals of 0.5–1.5 s. FPS is integer-truncated (fallback 30),
-so window durations are nominal. Reference interpolation restores the five-second offset.
+FFT pads to `max(len(signal), int(120*fps))`, without Hann windowing. Peak Detection uses
+prominence 0.1 and intervals of 0.5–1.5 s. Offline FPS is truncated (fallback 30); HR centres
+receive a five-second offset. The window helper handles fractional FPS and empty short traces.
 
 On successful completion, `Results/` contains:
 
@@ -187,14 +192,14 @@ On successful completion, `Results/` contains:
 | `processed_signal_forehead.csv` | Forehead HR, column `hr_forehead_bpm` |
 | `reference_signal.csv` | Original-rate HR, column `hr_gt_bpm`, not the paired reference |
 | `eval_report.xlsx` | Metrics in `Forehead` and `Cheeks` sheets |
-| PNG figures | Raw/filtered signals, HR, ground truth, aligned comparisons and Bland–Altman plots |
+| 11 PNG figures | Raw/filtered signals, HR, ground truth, aligned comparisons and Bland–Altman plots |
 
-**CSV exports lack timestamps and are not submission-ready; reruns can overwrite outputs.** Archive results by recording.
-Standalone FFT-spectrum plotting is currently commented out.
+**CSV exports lack timestamps and are not submission-ready; reruns can overwrite outputs.**
+Archive results by recording. Standalone FFT-spectrum plotting is commented out.
 
 ## Real-Time Heart Rate Estimation
 
-From the repository root, after activation, choose one prototype:
+From the repository root, after activation:
 
 ```bash
 cd Round1_Baseline
@@ -203,20 +208,18 @@ python real_time_channels_cheeks.py
 python real_time_hr_extraction.py
 ```
 
-Both use camera 0, green-channel cheeks and preview; press **Q** to stop.
-Capture requests 640×480/30 FPS, with 320×240 asynchronous landmark inference,
-GPU/CPU fallback and a nominal 10-second buffer. Actual device settings may differ.
+Both use camera 0 and green cheeks; press **Q** to stop. Requested capture is 640×480/30 FPS,
+with 320×240 inference, GPU/CPU fallback and a 10-second buffer; actual device settings may differ.
 
-HR uses a **5-second warm-up plus 10 seconds of post-warm-up samples**, then updates
-every **1 second** when the worker is available. It resamples uniformly, uses the
-current offline detrending/bandpass and FFT defaults, and median-filters up to seven
-recent HR values. The session average covers that history only.
+HR uses a **5-second warm-up plus 10 seconds of post-warm-up samples**, updating every
+**1 second** when available. It resamples uniformly, applies the offline filters/FFT and
+median-filters up to seven recent HR values; the session average covers that history only.
 **No clinical validation or full video/reference/submission-CSV recording is provided.**
 
 ## MATLAB Baseline File
 
 `Round1_Baseline/Round1_Baseline_None.mat` is stored through **Git LFS**:
-**1,152,142,872 bytes (~1.15 GB)**, using lossless DEFLATE-compressed MAT Level 5.
+**1,152,295,836 bytes (~1.15 GB)**, using lossless DEFLATE-compressed MAT Level 5.
 With [Git LFS installed](https://git-lfs.com/), retrieve it explicitly:
 
 ```bash
@@ -233,14 +236,23 @@ The `pull` downloads ~1.15 GB. Materialise the LFS pointer before loading these 
 | `facial_video` | Raw RGB frames, `uint8 [480, 640, 3, 2300]` |
 | `roi_data` | Forehead polygons, cheek hulls/counts, detection flags and timestamps |
 | `reference_signal` | Sensor HR, timestamps, contact PPG, SpO₂ and paired reference HR |
-| `processed_signal` | Per-ROI HR before/after median filtering, RGB means, filtered signals and window coordinates |
+| `processed_signal` | `forehead`/`cheeks`: HR before/after median filtering, RGB means, intermediate signals and window coordinates |
 | `metrics` | Per-ROI MAE, RMSE, Pearson r and Bland–Altman statistics |
 | `params` | Metadata, scientific configuration, hashes and generation provenance |
 
 The inspected recording is **Dataset 1, `11-gt`: 2,300 frames at 640×480/28.671786 FPS**.
-The archived 28-FPS Peak Detection configuration above yields **73 estimates per ROI**.
-The other variables are `1×1` structures; ROIs use 1-based `(x,y)` and `[frame, vertex, xy]`
-order with cheek hull counts. Reference pairing uses source-frame centres; algorithm times are retained.
+The FFT configuration above uses **28 algorithm FPS** and yields **68 estimates per ROI**,
+at nominal centres **10–77 s**. Discarding 140 signal samples leaves 2,160; all RGB frames
+and full-recording means remain. The other five variables are `1×1` structures; ROIs use
+1-based `(x,y)`, `[frame, vertex, xy]` order and cheek hull counts. Reference pairs use the
+offset-adjusted nominal centres (`timestamp_s`), matching `main()`; `source_*` fields retain decoder times.
+
+Descriptive metrics for **this recording only**, using 68 post-median HR/reference pairs:
+
+| ROI | MAE (BPM) | RMSE (BPM) | Pearson r | Bias (BPM) | 95% limits of agreement (BPM) |
+| --- | --- | --- | --- | --- | --- |
+| Forehead | 2.8015 | 3.0876 | 0.7623 | −2.7868 | [−5.4116, −0.1620] |
+| Cheeks | 2.8309 | 3.1077 | 0.7950 | −2.8309 | [−5.3628, −0.2990] |
 
 From the repository root, inspect metadata and display a frame in MATLAB:
 
@@ -254,15 +266,14 @@ image(V.facial_video(:,:,:,1)); axis image off
 clear V
 ```
 
-Loading the RGB array requires ~2.12 GB plus overhead; this encoding does not offer
-v7.3-style efficient partial access. Native MATLAB execution remains unverified.
+SciPy inspection/recomputation confirms stored signals, pairing and metrics; native MATLAB remains unverified.
+Loading RGB requires ~2.12 GB plus overhead; Level 5 lacks v7.3-style partial access.
 
 ## Evaluation Metrics
 
-`metrics.calculate_metrics` compares finite, equally sized HR arrays.
-For `d = estimate - reference`, **MAE** is mean `abs(d)`, **RMSE** is
-`sqrt(mean(d²))`, **Pearson r** measures linear association, and **Bland–Altman**
-reports mean `d` ± 1.96 sample SD (`ddof=1`). Errors/limits are in BPM.
+`metrics.calculate_metrics` compares finite, equally sized HR arrays. For `d = estimate - reference`,
+**MAE** is mean `abs(d)`; **RMSE** is `sqrt(mean(d²))`; **Pearson r** measures linear association.
+**Bland–Altman** reports mean `d` ± 1.96 sample SD (`ddof=1`). Errors/limits are in BPM.
 Correlation and limits need at least two pairs; Pearson also needs variation in both arrays.
 
 Pair the same recording and physiological interval. Overlapping windows are correlated;
@@ -277,10 +288,11 @@ one recording cannot establish eight-video dataset performance or clinical accur
   polygon and writes Uncompressed AVI. **Check its layout issue before running**; see below.
 - **Python C4/C5:** `robustness.py` provides aspect-preserving, non-upscaled FFV1 controls
   and H.264 experiments checked for ≤10 FPS and ≤500 kbps average stream/container bitrate.
-  FFprobe verifies encoding/timing. **The Dataset 2 `--benchmark C4 C5` path is blocked.**
+  Add `--benchmark C4 C5` to the Dataset 2 command, choosing a new output directory.
+  FFprobe verifies encoding/timing; scientific performance remains unvalidated.
 - **EVM:** from `Round1_Baseline/`, `python evm.py` reads `target_video.mp4` and writes
   `output_evm.mp4` using 0.4–2 Hz, amplification 40 and three pyramid levels.
-  The script/notebook experiment is separate from the HR pipeline; accuracy gains are unvalidated.
+  Script/notebook experiments are separate from HR extraction; accuracy gains are unvalidated.
 
 ## Competition Submission
 
@@ -294,13 +306,13 @@ Section 1.2 of the regulations requires the following corresponding files:
 | `reference_signal.csv` | Generated under `Results/`, without timestamps or paired resampling |
 | `processed_output.csv` | Not generated under this name; current output is `processed_signal.csv` plus a forehead CSV |
 
-Internal MAT variables are separate from external CSV files. Names, timestamps, sampling
-and configuration need reconciliation before submitting the bundle and technical report.
-Changing the video does not update the existing MAT.
+Internal MAT variables are separate from external CSVs; names, timing and configuration
+need reconciliation before submission. Changing the video does not update the MAT.
+The technical report must address and justify at least two constraints; the bundle remains incomplete.
 
 ## Testing and Validation
 
-From the repository root; **the evaluator currently fails at import**:
+From the repository root:
 
 ```bash
 python -m Round1_Baseline.evaluate --help
@@ -309,36 +321,34 @@ python -m pytest -q
 ```
 
 CI is configured for Linux Python 3.11/3.12 and macOS 3.11. The
-[last inspected run](https://github.com/GoncaloQ/IEEE-EMBS-Vital-Detect-SPS-Cup-2027/actions/runs/47581396472)
-failed all three jobs on 5 December 2026 at the evaluator command; Ruff and pytest
-were skipped. Tests cover synthetic videos, controlled landmarks, metrics, timing,
-reporting and transformations; FFmpeg-dependent tests skip when tools are absent.
-The real-recording MAT, synthetic tests and clinical validation are distinct evidence.
+[verified run 47662817593](https://github.com/GoncaloQ/IEEE-EMBS-Vital-Detect-SPS-Cup-2027/actions/runs/47662817593),
+for commit `0f5029a`, passed the evaluator command, Ruff and **91 tests in each environment**.
+Tests cover synthetic videos, controlled landmarks, exports, fractional FPS, short traces,
+metrics, timing and transformations; FFmpeg tests skip if tools are absent. Passing CI
+confirms software integration, not dataset-wide scientific accuracy or clinical validation.
 
 ## Current Limitations
 
-- **Evaluation/CI:** `evaluate.py` and tests retain the obsolete `hr_extraction` API;
-  `extract_hr` is absent from `process_round1.py`. Import renaming alone is insufficient.
-- **Signals and live capture:** integer FPS/detector clocks can differ from source timing.
-  Offline face-loss samples become zeros; live interpolation has no maximum-gap policy
-  and checks only an upper 200-BPM bound. Short signals, invalid crops and detector failures
-  need better handling. Full signed-spectrum FFT selection can produce negative HR.
-  Clock origins, latency, drift and reference coverage are not independently verified.
+- **Signals/live capture:** integer FPS/detector clocks differ from source timing. Offline
+  face-loss samples become zeros; live interpolation has no maximum-gap policy and checks
+  only an upper 200-BPM bound. Full offline filtering needs sufficient samples; invalid crops/
+  detector failures need better handling. Signed FFT can select negative HR. Hardware clock
+  alignment, latency and drift remain unverified.
 - **Metrics:** `bland_altman_plot` uses population SD (`ddof=0`), so plotted limits
   can differ from `calculate_metrics`, which uses sample SD.
-- **MAT baseline:** VGA/28.67 FPS is below the ideal HD/30-FPS baseline.
+- **MAT baseline:** VGA/28.67 FPS is below the required ideal HD/30-FPS baseline.
   Illuminance, distance, Fitzpatrick type and age are `NaN` (unknown); `None` is not
-  capture certification. Some serialization notes still describe uncompressed storage;
-  there is no maintained MAT-regeneration CLI.
+  capture certification. The nominal five-second discard is ~4.883 source seconds.
+  Provenance retains historical scripts/machine-specific paths; there is no maintained regeneration CLI.
 - **Experiments:** exact MATLAB resizing can upscale/distort inputs. Occlusion coverage
   is unmeasured; its file declares `generate_partial_occl_video` under a different name
   with trailing example statements. EVM buffers reduced-scale images in memory.
   Webcam/EVM/MATLAB robustness and clinical performance remain unvalidated.
 - **Environment and documentation:** MediaPipe may need macOS graphics access; Linux CI
   starts PulseAudio for imports. Python 3.10 is not in the CI matrix. ARM64 wheel caveats
-  and historical results are in [cleanup results](docs/cleanup_results.md).
-  The [evaluation protocol](docs/evaluation_protocol.md) contains stale defaults/encoding
-  descriptions; the [cleanup plan](docs/cleanup_plan.md) describes a historical revision.
+  and historical results are in [cleanup results](docs/cleanup_results.md). The
+  [evaluation protocol](docs/evaluation_protocol.md) retains historical module/default/encoding
+  descriptions; the [cleanup plan](docs/cleanup_plan.md) describes an older revision.
 
 ## References
 
