@@ -91,3 +91,8 @@ Results/
 *.svg
 *.jpeg
 *.jpg
+
+# Round 1 submission files
+!/Round1_Baseline/target_video.mp4
+!/Round1_Baseline/reference_signal.csv
+!/Round1_Baseline/processed_output.csv
