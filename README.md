@@ -77,6 +77,9 @@ IEEE-EMBS-Vital-Detect-SPS-Cup-2027/
 │   ├── generate_partial_occlusion_video.m
 │   ├── gtdump.xmp
 │   ├── notes.txt
+│   ├── target_video.mp4                   # Git LFS
+│   ├── reference_signal.csv               # Final paired reference
+│   ├── processed_output.csv               # Final per-ROI HR estimates
 │   └── Round1_Baseline_None.mat           # Git LFS
 ├── Round2_HR_SpO2/.gitkeep
 ├── Round3_Constrained/.gitkeep
@@ -124,8 +127,8 @@ On PowerShell, activate with `.venv\Scripts\Activate.ps1`. The install includes 
 The command downloads the version-1 float16 model if absent; pre-provision it offline.
 Use one OpenCV distribution and retain `pip freeze`, Git revision and parameters.
 
-Also required: Git LFS for the MAT file; FFmpeg **and FFprobe** on `PATH` for Python
-transformations; webcam/display permissions for preview; MATLAB with Image Processing
+Also required: Git LFS for MAT/MP4 (`brew install git-lfs` on macOS); FFmpeg **and FFprobe**
+on `PATH` for Python transformations; webcam/display permissions; MATLAB with Image Processing
 Toolbox for resizing and Computer Vision Toolbox for occlusion; Jupyter for the notebook.
 
 ## Dataset
@@ -141,8 +144,8 @@ Dataset 2 has 42 shared videos: `subject<number>/vid.avi` and `ground_truth.txt`
 (three rows: PPG, sensor HR, time in **seconds**). `dataset.py` targets this format;
 automated evaluation of Dataset 1's eight videos is not implemented.
 
-Keep raw videos outside Git; use the official research download, cite the dataset
-paper and check the provider's terms before redistributing facial recordings.
+Only the selected submission video is tracked via LFS; keep other raw/experimental videos outside Git.
+Use the official research download, cite the dataset paper and respect redistribution permissions.
 
 For **Dataset 2 only**, run from the repository root with a new output directory:
 
@@ -158,8 +161,8 @@ and a report. See the [evaluation protocol](docs/evaluation_protocol.md) and its
 
 ## Offline Heart Rate Estimation
 
-Place matching `target_video.mp4`, `gtdump.xmp` and `face_landmarker.task` in `Round1_Baseline/`.
-If converting `vid.avi` to MP4, verify RGB values, frame counts and timing against the source.
+The matching `target_video.mp4` and `gtdump.xmp` are present in `Round1_Baseline/`;
+retrieve the video via LFS and install `face_landmarker.task` before running.
 
 From the repository root, with the environment activated:
 
@@ -194,8 +197,10 @@ On successful completion, `Results/` contains:
 | `eval_report.xlsx` | Metrics in `Forehead` and `Cheeks` sheets |
 | 11 PNG figures | Raw/filtered signals, HR, ground truth, aligned comparisons and Bland–Altman plots |
 
-**CSV exports lack timestamps and are not submission-ready; reruns can overwrite outputs.**
-Archive results by recording. Standalone FFT-spectrum plotting is commented out.
+**These three intermediate CSVs lack timestamps; reruns can overwrite them.** They are separate
+from the final paired CSVs in `Round1_Baseline/` (see Competition Submission). Archive results by recording.
+The team successfully ran this video on Apple M4/Python 3.11: 2,300 frames, 68 HR estimates
+per ROI, matching MAT metrics and all outputs above. Standalone FFT plotting remains commented out.
 
 ## Real-Time Heart Rate Estimation
 
@@ -220,16 +225,20 @@ median-filters up to seven recent HR values; the session average covers that his
 
 `Round1_Baseline/Round1_Baseline_None.mat` is stored through **Git LFS**:
 **1,152,295,836 bytes (~1.15 GB)**, using lossless DEFLATE-compressed MAT Level 5.
-With [Git LFS installed](https://git-lfs.com/), retrieve it explicitly:
+`target_video.mp4` also uses LFS: **614,530,909 bytes (~615 MB)**. With
+[Git LFS installed](https://git-lfs.com/), retrieve both files:
 
 ```bash
 GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/GoncaloQ/IEEE-EMBS-Vital-Detect-SPS-Cup-2027.git
 cd IEEE-EMBS-Vital-Detect-SPS-Cup-2027
 git lfs install --local
-git lfs pull --include="Round1_Baseline/Round1_Baseline_None.mat" --exclude=""
+git lfs pull --include="Round1_Baseline/Round1_Baseline_None.mat,Round1_Baseline/target_video.mp4" --exclude=""
 ```
 
-The `pull` downloads ~1.15 GB. Materialise the LFS pointer before loading these variables:
+The download totals ~1.77 GB; cached objects are reused. `.gitignore` exempts only
+`Round1_Baseline/{target_video.mp4,reference_signal.csv,processed_output.csv}` from its
+general video/CSV rules; other recordings/results remain ignored. The MAT is already tracked.
+Materialise its LFS pointer before loading these six variables:
 
 | Variable | Contents |
 | --- | --- |
@@ -266,7 +275,7 @@ image(V.facial_video(:,:,:,1)); axis image off
 clear V
 ```
 
-SciPy inspection/recomputation confirms stored signals, pairing and metrics; native MATLAB remains unverified.
+The team successfully opened and validated this MAT in MATLAB; SciPy checks also confirm signals, pairing and metrics.
 Loading RGB requires ~2.12 GB plus overhead; Level 5 lacks v7.3-style partial access.
 
 ## Evaluation Metrics
@@ -296,19 +305,22 @@ one recording cannot establish eight-video dataset performance or clinical accur
 
 ## Competition Submission
 
-Section 1.2 of the regulations requires the following corresponding files:
+All five baseline files required by Section 1.2 are present in `Round1_Baseline/`:
 
 | Required name | Current status |
 | --- | --- |
 | `Round1_Baseline_None.mat` | Present through LFS; capture/metadata limitations below |
-| `process_round1.m` or Python counterpart | `process_round1.py` exists |
-| `target_video.mp4` | Expected input; not supplied as a tracked standalone video |
-| `reference_signal.csv` | Generated under `Results/`, without timestamps or paired resampling |
-| `processed_output.csv` | Not generated under this name; current output is `processed_signal.csv` plus a forehead CSV |
+| `process_round1.py` (Python counterpart to `process_round1.m`) | Executed successfully on the selected recording |
+| `target_video.mp4` | Matching 2,300-frame video, tracked through LFS |
+| `reference_signal.csv` | Final columns: `timestamp_s`, `hr_gt_bpm` |
+| `processed_output.csv` | Final columns: `timestamp_s`, `hr_forehead_bpm`, `hr_cheeks_bpm` |
 
-Internal MAT variables are separate from external CSVs; names, timing and configuration
-need reconciliation before submission. Changing the video does not update the MAT.
-The technical report must address and justify at least two constraints; the bundle remains incomplete.
+Both final CSVs contain **68 finite observations**, at **10–77 s in one-second steps**;
+timestamps, reference/estimated HR and recalculated metrics match the MAT. They are separate
+from the untimestamped `Results/` exports. The two-ROI output layout is a team convention;
+the regulations do not specify these columns, and organiser approval is not established.
+Changing the recording does not regenerate the MAT/final CSVs. The technical report and
+evidence for at least two constraints still need confirmation; file presence alone does not complete submission.
 
 ## Testing and Validation
 
@@ -321,11 +333,12 @@ python -m pytest -q
 ```
 
 CI is configured for Linux Python 3.11/3.12 and macOS 3.11. The
-[verified run 47662817593](https://github.com/GoncaloQ/IEEE-EMBS-Vital-Detect-SPS-Cup-2027/actions/runs/47662817593),
-for commit `0f5029a`, passed the evaluator command, Ruff and **91 tests in each environment**.
+[verified run 47708489073](https://github.com/GoncaloQ/IEEE-EMBS-Vital-Detect-SPS-Cup-2027/actions/runs/47708489073),
+for commit `eb3aea3640f7c887c97b56c84417d2c2bd6ca3a5`, passed Evaluator CLI, Ruff and **91 tests in each environment**.
 Tests cover synthetic videos, controlled landmarks, exports, fractional FPS, short traces,
 metrics, timing and transformations; FFmpeg tests skip if tools are absent. Passing CI
-confirms software integration, not dataset-wide scientific accuracy or clinical validation.
+confirms software integration. The team's real-video/MATLAB checks validate this recording,
+not the entire eight-video dataset or clinical performance.
 
 ## Current Limitations
 
