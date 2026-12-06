@@ -1,15 +1,21 @@
-import scipy
-import os
-import pandas as pd
-import numpy as np
-from filters import *
-import matplotlib.pyplot as plt
 import csv
 from pathlib import Path
 
-from channels_forehead import signal_extraction_main_forehead
-from channels_cheeks import signal_extraction_main_cheeks
-from metrics import calculate_metrics, write_to_csv, bland_altman_plot
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import scipy
+
+if __package__:
+    from .channels_cheeks import signal_extraction_main_cheeks
+    from .channels_forehead import signal_extraction_main_forehead
+    from .filters import band_pass_butter_filtering, median_filter, smoothness_priors_detrend
+    from .metrics import bland_altman_plot, calculate_metrics
+else:
+    from channels_cheeks import signal_extraction_main_cheeks
+    from channels_forehead import signal_extraction_main_forehead
+    from filters import band_pass_butter_filtering, median_filter, smoothness_priors_detrend
+    from metrics import bland_altman_plot, calculate_metrics
 
 # Fourier Transform to get the most relevant frequencies of the signal
 def ffourier_transform(signal, fps=60):
@@ -47,25 +53,42 @@ def get_hr_bpm(signal, fps=60):
     hr = freq_array[idx]*60
     return hr
 
+def extract_hr(raw_signal, fps, fc, N=3):
+    """Retain the evaluator's raw-signal entry point after the module rename.
+
+    The separate Dataset 2 evaluator keeps its existing 0.1-Hz detrending
+    protocol and explicit band/order options. This does not change main().
+    """
+    detrended = smoothness_priors_detrend(raw_signal, lmbda=(fps / (2 * np.pi * 0.1))**2)
+    filtered = band_pass_butter_filtering(detrended, fps, fc, N)
+    return get_hr_bpm(filtered, fps)
+
 def sliding_window(signal, fps=60, window_size_seconds=10, step_size_seconds=1):
-   window_size_frames = window_size_seconds*fps
-   step_size_frames = step_size_seconds*fps
+    """Return complete read-only windows and center times, including empty traces.
 
-   samples = len(signal)
-
-   if samples < window_size_frames:
-      return []
-
-   n_windows = (samples-window_size_frames)//step_size_frames + 1
-   shape = (n_windows, window_size_frames)
-   strides = (signal.strides[0] * step_size_frames, signal.strides[0])
-    
-   windows = np.lib.stride_tricks.as_strided(signal, shape=shape, strides=strides)
-   time = np.array([(i * step_size_frames + window_size_frames / 2) / fps for i in range(n_windows)])
-   return windows, time
+    Fractional frame rates use durations rounded to the nearest frame.
+    Integer-FPS window samples and timestamps are unchanged.
+    """
+    signal = np.asarray(signal)
+    if signal.ndim != 1:
+        raise ValueError("Signal must be one-dimensional")
+    if not all(np.isfinite(v) and v > 0 for v in (fps, window_size_seconds, step_size_seconds)):
+        raise ValueError("FPS and window/step durations must be finite and positive")
+    frame_counts = np.array([window_size_seconds, step_size_seconds]) * fps
+    if not np.isfinite(frame_counts).all():
+        raise ValueError("Window/step durations exceed the finite sample range")
+    window_size_frames, step_size_frames = (int(round(v)) for v in frame_counts)
+    if min(window_size_frames, step_size_frames) < 1:
+        raise ValueError("Window and step must each span at least one frame")
+    if len(signal) < window_size_frames:
+        return np.empty((0, window_size_frames), dtype=signal.dtype), np.empty(0)
+    windows = np.lib.stride_tricks.sliding_window_view(signal, window_size_frames)[::step_size_frames]
+    time = (np.arange(len(windows)) * step_size_frames + window_size_frames / 2) / fps
+    return windows, time
 
 def extract_hr_signal(signal, fps=60, mode="fft", window_time_seconds=10):
-       
+   if mode not in ("fft", "peak_detection"):
+      raise ValueError(f"Unknown HR estimation mode: {mode}")
    hr = []
 
    if mode == "fft":
@@ -75,7 +98,6 @@ def extract_hr_signal(signal, fps=60, mode="fft", window_time_seconds=10):
 
    if mode == "peak_detection":
       windows, time = sliding_window(signal, fps, window_size_seconds=window_time_seconds)
-      t = []
       for window in windows:
             win_time = np.arange(len(window), dtype=float) / float(fps)
             timestamp_peaks = detect_peaks(window, win_time)

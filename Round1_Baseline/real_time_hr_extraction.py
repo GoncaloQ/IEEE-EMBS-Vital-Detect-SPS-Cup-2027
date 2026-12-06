@@ -1,14 +1,18 @@
 import threading
 import time
+import traceback
 from collections import deque
-import traceback 
-import numpy as np
-import scipy.fft
-import scipy.signal
 
-from filters import band_pass_butter_filtering, median_filter, smoothness_priors_detrend
-from real_time_channels_cheeks import signal_extraction_main_cheeks
-from process_round1 import ffourier_transform, detect_peaks, filter_plausible_peaks, get_hr_bpm
+import numpy as np
+
+if __package__:
+    from .filters import band_pass_butter_filtering, median_filter, smoothness_priors_detrend
+    from .process_round1 import detect_peaks, filter_plausible_peaks, get_hr_bpm
+    from .real_time_channels_cheeks import signal_extraction_main_cheeks
+else:
+    from filters import band_pass_butter_filtering, median_filter, smoothness_priors_detrend
+    from process_round1 import detect_peaks, filter_plausible_peaks, get_hr_bpm
+    from real_time_channels_cheeks import signal_extraction_main_cheeks
 
 
 #signal Processing Functions from the pre-recorded video pipeline
@@ -113,7 +117,6 @@ def main():
 
         warmup_frames = WARMUP_SECONDS * fps
         min_required_samples = BUFFER_SECONDS * fps
-        current_samples = len(channel_means)
 
         #skip first 5 seconds
         if total_frames_seen <= warmup_frames:

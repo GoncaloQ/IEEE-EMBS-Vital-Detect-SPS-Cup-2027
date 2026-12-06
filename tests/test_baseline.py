@@ -3,13 +3,15 @@
 import importlib
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pandas as pd
 import pytest
 from conftest import write_video
 
-from Round1_Baseline import channels_cheeks, channels_forehead, hr_extraction
+from Round1_Baseline import channels_cheeks, channels_forehead, process_round1
 from Round1_Baseline.evaluate import Options, evaluate, extract_signal
 from Round1_Baseline.filters import band_pass_butter_filtering, smoothness_priors_detrend
 
@@ -19,26 +21,26 @@ def test_team_numerical_path_and_existing_fft_sign_behavior():
     raw = 120 + 3 * np.sin(2 * np.pi * 1.2 * t)
     detrended = smoothness_priors_detrend(raw, (25 / (2 * np.pi * 0.1)) ** 2)
     filtered = band_pass_butter_filtering(detrended, 25, [1, 2], 3)
-    spectrum, frequency = hr_extraction.ffourier_transform(filtered, 25)
+    spectrum, frequency = process_round1.ffourier_transform(filtered, 25)
     expected = frequency[np.abs(spectrum).argmax()] * 60
-    assert hr_extraction.get_hr_bpm(filtered, fps=25) == expected
-    assert hr_extraction.extract_hr(raw, 25, [1, 2]) == expected
+    assert process_round1.get_hr_bpm(filtered, fps=25) == expected
+    assert process_round1.extract_hr(raw, 25, [1, 2]) == expected
     assert expected == pytest.approx(72, abs=2)
 
 
 def test_fft_sign_behavior_is_preserved(monkeypatch):
     # This limitation is documented, not silently corrected by consolidation.
     monkeypatch.setattr(
-        hr_extraction, "ffourier_transform",
+        process_round1, "ffourier_transform",
         lambda signal, fps: (np.array([0, 1, 4]), np.array([0, 0.5, -0.5])),
     )
-    assert hr_extraction.get_hr_bpm(np.ones(3)) == -30
+    assert process_round1.get_hr_bpm(np.ones(3)) == -30
 
 
 @pytest.mark.parametrize("fps", [25, 30, 29.97])
 def test_sliding_windows_preserve_samples_and_center_times(fps):
     signal = np.arange(round(13 * fps))[::-1]
-    windows, times = hr_extraction.sliding_window(signal, fps=fps)
+    windows, times = process_round1.sliding_window(signal, fps=fps)
     width, step = round(10 * fps), round(fps)
     expected = [signal[start:start + width] for start in range(0, len(signal) - width + 1, step)]
     np.testing.assert_array_equal(windows, expected)
@@ -47,10 +49,11 @@ def test_sliding_windows_preserve_samples_and_center_times(fps):
 
 
 @pytest.mark.parametrize("signal", [[], [1, 2, 3]])
-def test_short_hr_trace_has_consistent_empty_results(signal):
-    windows, times = hr_extraction.sliding_window(signal)
-    assert windows.shape == (0, 300) and times.shape == (0,)
-    time, hr = hr_extraction.extract_hr_signal(signal)
+@pytest.mark.parametrize("mode", ["fft", "peak_detection"])
+def test_short_hr_trace_has_consistent_empty_results(signal, mode):
+    windows, times = process_round1.sliding_window(signal)
+    assert windows.shape == (0, 600) and times.shape == (0,)
+    time, hr = process_round1.extract_hr_signal(signal, mode=mode)
     assert time.size == 0 and hr == []
 
 
@@ -61,31 +64,58 @@ def test_short_hr_trace_has_consistent_empty_results(signal):
 ])
 def test_invalid_window_parameters_fail_explicitly(kwargs):
     with pytest.raises(ValueError):
-        hr_extraction.sliding_window(np.arange(600), **kwargs)
+        process_round1.sliding_window(np.arange(600), **kwargs)
 
 
 def test_hr_trace_uses_the_actual_frame_rate():
     fps = 25
     signal = np.sin(2 * np.pi * 1.2 * np.arange(325) / fps)
-    time, hr = hr_extraction.extract_hr_signal(signal, fps=fps)
+    time, hr = process_round1.extract_hr_signal(signal, fps=fps)
     np.testing.assert_array_equal(time, [5, 6, 7, 8])
     np.testing.assert_allclose(hr, 72)
 
 
-def test_single_video_demo_writes_hr_plots_without_fake_reference(tmp_path, monkeypatch, capsys):
+def test_unknown_hr_estimator_is_rejected():
+    with pytest.raises(ValueError, match="Unknown HR estimation mode"):
+        process_round1.extract_hr_signal(np.ones(1000), mode="typo")
+
+
+def test_single_video_demo_outputs_and_reference_alignment(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     fps = 25
-    signal = 120 + 3 * np.sin(2 * np.pi * 1.2 * np.arange(325) / fps)
-    for module, name in (
-        (channels_forehead, "signal_extraction_main_forehead"),
-        (channels_cheeks, "signal_extraction_main_cheeks"),
-    ):
-        monkeypatch.setattr(module, name, lambda *args: (signal, fps))
-    hr_extraction.main()
-    plots = list((tmp_path / "Results").glob("*.png"))
-    assert len(plots) == 8
+    sample_times = np.arange(625) / fps
+    signal = 120 + 3 * np.sin(2 * np.pi * 1.2 * sample_times)
+    # Controlled Dataset 1 fixture, distinct from the Dataset 2 fixture used below.
+    reference_hr = 70 + 0.1 * sample_times
+    np.savetxt(
+        tmp_path / "gtdump.xmp",
+        np.column_stack((sample_times * 1000, reference_hr,
+                         np.full(len(signal), 98), np.sin(2 * np.pi * 1.2 * sample_times))),
+        delimiter=",",
+    )
+    for name in ("signal_extraction_main_forehead", "signal_extraction_main_cheeks"):
+        monkeypatch.setattr(process_round1, name, lambda *args: (signal, fps))
+    process_round1.main()
+    results = tmp_path / "Results"
+    plots = list(results.glob("*.png"))
+    assert len(plots) == 11
     assert all(path.stat().st_size > 0 for path in plots)
-    assert "Round1_Baseline.evaluate" in capsys.readouterr().out
+    np.testing.assert_allclose(pd.read_csv(results / "reference_signal.csv").iloc[:, 0], reference_hr)
+    # After the five-second discard, 10-second windows have centers at 10..20 s.
+    aligned_reference = 70 + 0.1 * np.arange(10, 21)
+    reports = pd.read_excel(results / "eval_report.xlsx", sheet_name=None)
+    assert set(reports) == {"Forehead", "Cheeks"}
+    for roi, filename in (("Forehead", "processed_signal_forehead.csv"),
+                          ("Cheeks", "processed_signal.csv")):
+        estimates = pd.read_csv(results / filename).iloc[:, 0].to_numpy()
+        assert estimates.shape == (11,) and np.isfinite(estimates).all()
+        report = reports[roi].set_index("Metric")["Value"]
+        assert float(report["mae_bpm"]) == pytest.approx(np.mean(abs(estimates - aligned_reference)))
+        assert float(report["rmse_bpm"]) == pytest.approx(
+            np.sqrt(np.mean((estimates - aligned_reference) ** 2))
+        )
+    output = capsys.readouterr().out
+    assert "Forehead" in output and "Cheeks" in output
 
 
 @pytest.mark.parametrize("roi", ["cheeks", "forehead"])
@@ -173,10 +203,32 @@ def fail(*args, **kwargs):
 cv2.VideoCapture = fail
 urllib.request.urlretrieve = fail
 Figure.savefig = fail
-for name in ("channels_cheeks", "channels_forehead", "hr_extraction", "filters", "metrics", "utils", "evm", "evaluate", "dataset", "video", "reporting", "robustness"):
+for name in ("channels_cheeks", "channels_forehead", "process_round1", "real_time_channels_cheeks", "real_time_hr_extraction", "filters", "metrics", "utils", "evm", "evaluate", "dataset", "video", "reporting", "robustness"):
     importlib.import_module("Round1_Baseline." + name)
 """
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     for name in ("filters", "metrics", "utils", "evm"):
         assert importlib.import_module("Round1_Baseline." + name)
+
+
+def test_direct_script_imports_remain_supported(tmp_path):
+    script_dir = str(Path(process_round1.__file__).parent)
+    code = f"""
+import sys
+sys.path.insert(0, {script_dir!r})
+import cv2
+import urllib.request
+from matplotlib.figure import Figure
+
+def fail(*args, **kwargs):
+    raise AssertionError("Unexpected import-time operation")
+cv2.VideoCapture = fail
+urllib.request.urlretrieve = fail
+Figure.savefig = fail
+import process_round1
+import real_time_hr_extraction
+"""
+    result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr

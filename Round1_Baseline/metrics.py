@@ -1,7 +1,7 @@
-import numpy as np
 import csv
+
 import matplotlib.pyplot as plt
-import scipy
+import numpy as np
 
 
 def calculate_metrics(estimated, reference):

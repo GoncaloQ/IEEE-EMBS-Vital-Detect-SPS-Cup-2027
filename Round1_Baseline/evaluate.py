@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import hr_extraction
+from . import process_round1
 from .dataset import discover, read_ground_truth
 from .metrics import calculate_metrics
 from .video import VideoReader, validate_fps
@@ -208,7 +208,7 @@ def evaluate_recording(
                 samples, fps = prepare_interval(t, signal, a, b, options)
                 # The sole HR estimator: no POS, periodogram or replacement filtering.
                 hr = float(
-                    hr_extraction.extract_hr(
+                    process_round1.extract_hr(
                         samples, fps, [options.low_hz, options.high_hz], N=options.filter_order
                     )
                 )

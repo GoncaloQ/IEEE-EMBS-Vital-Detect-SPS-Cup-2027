@@ -52,14 +52,14 @@ def test_outputs_failures_and_reproducibility(dataset, tmp_path):
 
 def test_actual_estimator_is_called_and_labels_cannot_change_prediction(dataset, monkeypatch):
     recording = discover(dataset)[0]
-    real = module.hr_extraction.extract_hr
+    real = module.process_round1.extract_hr
     calls = []
 
     def spy(signal, fps, fc, N):
         calls.append((signal.copy(), fps, fc, N))
         return real(signal, fps, fc, N=N)
 
-    monkeypatch.setattr(module.hr_extraction, "extract_hr", spy)
+    monkeypatch.setattr(module.process_round1, "extract_hr", spy)
     options = Options(window_enabled=False)
     first, _ = evaluate_recording(recording, options, controlled_signal)
     lines = recording.reference_path.read_text().splitlines()
@@ -107,7 +107,7 @@ def test_missing_samples_and_window_failures_remain_visible(dataset):
 
 
 def test_all_failed_reports_and_raw_negative_hr(dataset, tmp_path, monkeypatch):
-    monkeypatch.setattr(module.hr_extraction, "extract_hr", lambda *a, **kw: -72)
+    monkeypatch.setattr(module.process_round1, "extract_hr", lambda *a, **kw: -72)
     out = tmp_path / "failed"
     summary = evaluate(dataset, out, signal_extractor=controlled_signal)
     assert summary["counts"]["recordings_failed"] == 3
