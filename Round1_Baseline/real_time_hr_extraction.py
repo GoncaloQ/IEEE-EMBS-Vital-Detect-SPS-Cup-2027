@@ -73,7 +73,7 @@ def main():
     latest_hr = None
     is_computing = False
     last_compute_time = 0.0
-    total_frames_seen = 0
+    start_time = None
     lock = threading.Lock()
 
     def compute_worker(sig_copy: np.ndarray, ts_copy: np.ndarray, fps: float):
@@ -81,8 +81,8 @@ def main():
         try:
             # Interpolate over isolated 0.0 frames if face was briefly lost
             zero_mask = sig_copy == 0
-            if np.all(zero_mask):
-                print("[HR Warning] No face detected in buffer.")
+            if np.mean(zero_mask)>0.25:
+                print("[HR Warning] Insuficient face detectection in buffer.")
                 return
             if np.any(zero_mask):
                 valid_idx = np.where(~zero_mask)[0]
@@ -91,15 +91,7 @@ def main():
             hr_val = process_buffer(sig_copy, ts_copy, fps, mode=ESTIMATION_MODE)
             if hr_val is not None and  hr_val <= 200.0:
                 hr_history.append(hr_val)
-
-                # median_filter
-                hist_arr = np.array(hr_history, dtype=float)
-                if len(hist_arr) >= 3:
-                    k = len(hist_arr) if len(hist_arr) % 2 == 1 else len(hist_arr) - 1
-                    smoothed_hr = float(median_filter(hist_arr, k)[-1])
-                else:
-                    smoothed_hr = hr_val
-
+                smoothed_hr = float(np.median(hr_history))
                 with lock:
                     latest_hr = smoothed_hr
                 print(f"[10s Buffer HR] Raw: {hr_val:.1f} BPM | Smoothed: {smoothed_hr:.1f} BPM")
@@ -109,35 +101,37 @@ def main():
             print("[HR Thread Error]:")
             traceback.print_exc()
         finally:
-            is_computing = False
-
-    def on_frame_buffer_update(channel_means: deque, timestamps_ms: deque, fps: int) -> str:
-        nonlocal is_computing, last_compute_time, total_frames_seen
-        total_frames_seen += 1
-
-        warmup_frames = WARMUP_SECONDS * fps
-        min_required_samples = BUFFER_SECONDS * fps
-
-        #skip first 5 seconds
-        if total_frames_seen <= warmup_frames:
-            pct = int((total_frames_seen / warmup_frames) * 100)
-            return f" | HR: Warmup ({pct}%)"
-
-        # Wait until the 10-second buffer is full
-        post_warmup_samples = min(len(channel_means), total_frames_seen - warmup_frames)
-        if post_warmup_samples < min_required_samples:
-            pct = int((post_warmup_samples / min_required_samples) * 100)
-            return f" | HR: Buffering ({pct}%)"
+            with lock:
+                is_computing = False
+                
+    def on_frame_buffer_update(channel_means: deque, timestamps_ms: deque, fps: float) -> str:
+        nonlocal is_computing, last_compute_time, start_time
 
         now = time.perf_counter()
-        if not is_computing and (now - last_compute_time) >= UPDATE_INTERVAL_SEC:
-            is_computing = True
-            last_compute_time = now
+        if start_time is None:
+            start_time = now
 
-            # Snapshot the 10-second buffer to avoid thread mutation during filtering
+        elapsed = now - start_time
+        #skip first 5 seconds
+        if elapsed < WARMUP_SECONDS:
+            pct = int((elapsed / WARMUP_SECONDS) * 100)
+            return f" | HR: Warmup ({pct}%)"
+
+        # Measure time span in buffer 
+        buf_duration_sec = (timestamps_ms[-1] - timestamps_ms[0]) / 1000.0 if len(timestamps_ms) > 1 else 0.0
+        if buf_duration_sec < (BUFFER_SECONDS - 0.5):
+            pct = min(99, int((buf_duration_sec / BUFFER_SECONDS) * 100))
+            return f" | HR: Buffering ({pct}%)"
+
+        with lock:
+            should_spawn = (not is_computing) and ((now - last_compute_time) >= UPDATE_INTERVAL_SEC)
+            if should_spawn:
+                is_computing = True
+                last_compute_time = now
+
+        if should_spawn:
             sig_snapshot = np.array(channel_means, dtype=np.float64)
             ts_snapshot = np.array(timestamps_ms, dtype=np.float64)
-
             threading.Thread(
                 target=compute_worker,
                 args=(sig_snapshot, ts_snapshot, float(fps)),
@@ -145,12 +139,9 @@ def main():
             ).start()
 
         with lock:
-            if latest_hr is not None:
-                return f" | HR: {latest_hr:.1f} BPM"
-            return " | HR: Calculating..."
+            return f" | HR: {latest_hr:.1f} BPM" if latest_hr is not None else " | HR: Calculating..."
 
-    # run real-time cheek green channel extraction + live HR processing
-    green_vector, timestamps, fps = signal_extraction_main_cheeks(
+    signal_extraction_main_cheeks(
         input_camera=0,
         input_channel="g",
         show_preview=True,
