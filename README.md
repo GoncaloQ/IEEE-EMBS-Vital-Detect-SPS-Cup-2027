@@ -299,9 +299,6 @@ one recording cannot establish eight-video dataset performance or clinical accur
   and H.264 experiments checked for ≤10 FPS and ≤500 kbps average stream/container bitrate.
   Add `--benchmark C4 C5` to the Dataset 2 command, choosing a new output directory.
   FFprobe verifies encoding/timing; scientific performance remains unvalidated.
-- **EVM:** from `Round1_Baseline/`, `python evm.py` reads `target_video.mp4` and writes
-  `output_evm.mp4` using 0.4–2 Hz, amplification 40 and three pyramid levels.
-  Script/notebook experiments are separate from HR extraction; accuracy gains are unvalidated.
 
 ## Competition Submission
 
