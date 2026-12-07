@@ -178,10 +178,10 @@ Paths are relative to this directory. The script processes both ROIs; it has no 
 | ROI / channel | Forehead and bilateral cheeks / green | Same, with separate results |
 | Initial removal | First `5 × fps` signal samples | 140 samples; all video frames retained |
 | Detrending | `lambda = (fps / (2*pi*0.2))**2` | Same formula |
-| Butterworth band / order | 0.85–3 Hz / 6; `sosfiltfilt` | Same |
+| Butterworth band / order | 0.85–3 Hz / 4; `sosfiltfilt` | Same |
 | Selected estimator | FFT | FFT |
 | Window / step | 10 s / 1 s | 10 s / 1 s |
-| Median kernel | 7, with zero padding | Same |
+| Median kernel | 7| Same |
 
 FFT pads to `max(len(signal), int(120*fps))`, without Hann windowing. Peak Detection uses
 prominence 0.1 and intervals of 0.5–1.5 s. Offline FPS is truncated (fallback 30); HR centres
