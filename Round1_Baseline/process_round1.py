@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import scipy
+from scipy.io import loadmat, savemat
 
 if __package__:
     from .channels_cheeks import signal_extraction_main_cheeks
@@ -233,8 +234,8 @@ def main():
         "hr_forehead_bpm": hr_forehead,
     })
 
-    cheeks_df.to_csv(results_dir / "processed_signal.csv", index=False)
-    forehead_df.to_csv(results_dir / "processed_signal_forehead.csv", index=False)
+    cheeks_df.to_csv("processed_output.csv", index=False)
+    forehead_df.to_csv("processed_signal_forehead.csv", index=False)
 
     plt.figure(figsize=(10,5))
     plt.plot(time, hr_forehead, linestyle='-', color="green")
@@ -268,18 +269,18 @@ def main():
     plt.savefig(results_dir / "gt.png")
     plt.close()
 
-    # Export reference (ground truth) signal to CSV
-    reference_df = pd.DataFrame({
-        "hr_gt_bpm": hr_gt,
-    })
-    reference_df.to_csv(results_dir / "reference_signal.csv", index=False)
-
     # Interpolate high-res values onto the low-res timestamps
     time = [i * 1000 for i in time]
     time = np.asarray(time, dtype=float)
     time_gt_ms = np.asarray(time_gt_ms, dtype=float)
     hr_gt = np.asarray(hr_gt, dtype=float)
     gt = np.interp(time, time_gt_ms, hr_gt)
+
+        # Export reference (ground truth) signal to CSV
+    reference_df = pd.DataFrame({
+        "hr_gt_bpm": gt,
+    })
+    reference_df.to_csv("reference_signal.csv", index=False)
 
     # print(f"Average HR (GT): {np.mean(gt):.2f} BPM")
 
@@ -343,6 +344,61 @@ def main():
     plt.savefig(results_dir / "bland_altman_cheeks")
     plt.close()
 
+    # Save to .mat file
+
+    mat_path = "Round1_Baseline_None.mat"
+    processed_csv = "processed_output.csv"
+    reference_csv = "reference_signal.csv"
+
+    if not Path(mat_path).exists():
+       raise FileNotFoundError(f"Ficheiro MAT não encontrado: {mat_path}")
+
+    data = loadmat(mat_path)
+
+    processed_signal = pd.read_csv(processed_csv, header=0).to_numpy(dtype=float)
+    reference_signal = pd.read_csv(reference_csv, header=0).to_numpy(dtype=float)
+
+    data["processed_signal"] = processed_signal.reshape(-1, 1)
+    data["reference_signal"] = reference_signal.reshape(-1, 1)
+
+    def convert_metrics(obj):
+       if isinstance(obj, dict):
+          return {
+               str(key): convert_metrics(value)
+               for key, value in obj.items()
+          }
+
+       if obj is None:
+        return np.nan
+       
+       if isinstance(obj, (list, tuple)):
+         return np.asarray([
+             convert_metrics(value) for value in obj
+          ])
+
+       if isinstance(obj, (int, float, np.number)):
+           return float(obj)
+
+       return obj
+
+
+    data["metrics"] = convert_metrics(eval_report_cheeks)
+
+    data_to_save = {
+       k: v for k, v in data.items()
+       if not k.startswith("__")
+    }
+
+    for key in ("facial_video", "params"):
+       if key not in data_to_save:
+          raise KeyError(
+                f"A variável '{key}' não existe no MAT carregado. "
+                "O ficheiro não será guardado."
+          )
+
+    savemat(mat_path, data_to_save, do_compression=True, long_field_names=True)
+
+    print(f"Ficheiro MAT atualizado com sucesso: {mat_path}")
 
 
 if __name__ == "__main__":
