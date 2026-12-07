@@ -243,8 +243,8 @@ Materialise its LFS pointer before loading these six variables:
 | `facial_video` | Raw RGB frames, `uint8 [480, 640, 3, 2300]` |
 | `roi_data` | Forehead polygons, cheek hulls/counts, detection flags and timestamps |
 | `reference_signal` | Sensor HR, timestamps, contact PPG, SpO₂ and paired reference HR |
-| `processed_signal` | `forehead`/`cheeks`: HR before/after median filtering, RGB means, intermediate signals and window coordinates |
-| `metrics` | Per-ROI MAE, RMSE, Pearson r and Bland–Altman statistics |
+| `processed_signal` | processed_output: HR extracted after processing the cheeks signal|
+| `metrics` | MAE, RMSE, Pearson r and Bland–Altman statistics |
 | `params` | Metadata, scientific configuration, hashes and generation provenance |
 
 The inspected recording is **Dataset 1, `11-gt`: 2,300 frames at 640×480/28.671786 FPS**.
@@ -334,27 +334,6 @@ Tests cover synthetic videos, controlled landmarks, exports, fractional FPS, sho
 metrics, timing and transformations; FFmpeg tests skip if tools are absent. Passing CI
 confirms software integration. The team's real-video/MATLAB checks validate this recording,
 not the entire eight-video dataset or clinical performance.
-
-## Current Limitations
-
-- **Signals/live capture:** integer FPS/detector clocks differ from source timing. Offline
-  face-loss samples become zeros; live interpolation has no maximum-gap policy and checks
-  only an upper 200-BPM bound. Full offline filtering needs sufficient samples; invalid crops/
-  detector failures need better handling. Signed FFT can select negative HR. Hardware clock
-  alignment, latency and drift remain unverified.
-- **MAT baseline:** VGA/28.67 FPS is below the required ideal HD/30-FPS baseline.
-  Illuminance, distance, Fitzpatrick type and age are `NaN` (unknown); `None` is not
-  capture certification. The nominal five-second discard is ~4.883 source seconds.
-  Provenance retains historical scripts/machine-specific paths; there is no maintained regeneration CLI.
-- **Experiments:** exact MATLAB resizing can upscale/distort inputs. Occlusion coverage
-  is unmeasured; its file declares `generate_partial_occl_video` under a different name
-  with trailing example statements. EVM buffers reduced-scale images in memory.
-  Webcam/EVM/MATLAB robustness and clinical performance remain unvalidated.
-- **Environment and documentation:** MediaPipe may need macOS graphics access; Linux CI
-  starts PulseAudio for imports. Python 3.10 is not in the CI matrix. ARM64 wheel caveats
-  and historical results are in [cleanup results](docs/cleanup_results.md). The
-  [evaluation protocol](docs/evaluation_protocol.md) retains historical module/default/encoding
-  descriptions; the [cleanup plan](docs/cleanup_plan.md) describes an older revision.
 
 ## References
 
