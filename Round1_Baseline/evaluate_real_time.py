@@ -5,7 +5,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-
 from filters import median_filter
 from metrics import bland_altman_plot, calculate_metrics
 from real_time_channels_cheeks import signal_extraction_main_cheeks

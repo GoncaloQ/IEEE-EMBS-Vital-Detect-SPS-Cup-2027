@@ -6,11 +6,11 @@ from collections import deque
 import numpy as np
 
 if __package__:
-    from .filters import band_pass_butter_filtering, median_filter, smoothness_priors_detrend
+    from .filters import band_pass_butter_filtering, smoothness_priors_detrend
     from .process_round1 import detect_peaks, filter_plausible_peaks, get_hr_bpm
     from .real_time_channels_cheeks import signal_extraction_main_cheeks
 else:
-    from filters import band_pass_butter_filtering, median_filter, smoothness_priors_detrend
+    from filters import band_pass_butter_filtering, smoothness_priors_detrend
     from process_round1 import detect_peaks, filter_plausible_peaks, get_hr_bpm
     from real_time_channels_cheeks import signal_extraction_main_cheeks
 
