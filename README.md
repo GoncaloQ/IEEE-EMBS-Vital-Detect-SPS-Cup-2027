@@ -71,15 +71,13 @@ IEEE-EMBS-Vital-Detect-SPS-Cup-2027/
 │   ├── evaluate.py
 │   ├── reporting.py
 │   ├── robustness.py
-│   ├── evm.py
-│   ├── EVM_Option_1.ipynb
 │   ├── generate_low_resolution_video.m
 │   ├── generate_partial_occlusion_video.m
 │   ├── gtdump.xmp
 │   ├── notes.txt
 │   ├── target_video.mp4                   # Git LFS
 │   ├── reference_signal.csv               # Final paired reference
-│   ├── processed_output.csv               # Final per-ROI HR estimates
+│   ├── processed_signal.csv               # Final per-ROI HR estimates
 │   └── Round1_Baseline_None.mat           # Git LFS
 ├── Round2_HR_SpO2/.gitkeep
 ├── Round3_Constrained/.gitkeep
@@ -191,7 +189,7 @@ On successful completion, `Results/` contains:
 
 | Output | Contents |
 | --- | --- |
-| `processed_signal.csv` | Cheek HR, column `hr_cheeks_bpm` |
+| `processed_output.csv` | Cheek HR, column `hr_cheeks_bpm` |
 | `processed_signal_forehead.csv` | Forehead HR, column `hr_forehead_bpm` |
 | `reference_signal.csv` | Original-rate HR, column `hr_gt_bpm`, not the paired reference |
 | `eval_report.xlsx` | Metrics in `Forehead` and `Cheeks` sheets |
@@ -344,8 +342,6 @@ not the entire eight-video dataset or clinical performance.
   only an upper 200-BPM bound. Full offline filtering needs sufficient samples; invalid crops/
   detector failures need better handling. Signed FFT can select negative HR. Hardware clock
   alignment, latency and drift remain unverified.
-- **Metrics:** `bland_altman_plot` uses population SD (`ddof=0`), so plotted limits
-  can differ from `calculate_metrics`, which uses sample SD.
 - **MAT baseline:** VGA/28.67 FPS is below the required ideal HD/30-FPS baseline.
   Illuminance, distance, Fitzpatrick type and age are `NaN` (unknown); `None` is not
   capture certification. The nominal five-second discard is ~4.883 source seconds.
