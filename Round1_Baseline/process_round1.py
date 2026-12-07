@@ -160,7 +160,7 @@ def main():
 
     # Band-pass filter definition
     fc = [0.85, 3.0]
-    N = 6
+    N = 4
     filtered_signal_forehead = band_pass_butter_filtering(detrended_signal_forehead, fps, fc, N)
     filtered_signal_cheeks = band_pass_butter_filtering(detrended_signal_cheeks, fps, fc, N)
 
